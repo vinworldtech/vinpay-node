@@ -2,6 +2,9 @@ import { invalidInput } from './errors.js';
 import { assertMoney } from './money.js';
 // Paystack, Flutterwave and Monnify all accept these characters in a merchant reference.
 const REFERENCE_PATTERN = /^[A-Za-z0-9._=-]{1,100}$/;
+// Lookups also take references the provider generated, such as Monnify's "MNFY|04|...|000170",
+// which reserved-account deposits carry as their payment reference.
+const LOOKUP_REFERENCE_PATTERN = /^[A-Za-z0-9._=|-]{1,100}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ACCOUNT_NUMBER_PATTERN = /^\d{10}$/;
 const BANK_CODE_PATTERN = /^\d{3,6}$/;
@@ -10,6 +13,12 @@ const MAX_METADATA_KEYS = 50;
 export function assertReference(value, field = 'reference') {
     if (typeof value !== 'string' || !REFERENCE_PATTERN.test(value)) {
         throw invalidInput(`${field} must be 1 to 100 characters of letters, digits, ".", "_", "=" or "-"`);
+    }
+}
+/** For verify: your own references plus provider-generated ones that contain "|". */
+export function assertLookupReference(value, field = 'reference') {
+    if (typeof value !== 'string' || !LOOKUP_REFERENCE_PATTERN.test(value)) {
+        throw invalidInput(`${field} must be 1 to 100 characters of letters, digits, ".", "_", "=", "-" or "|"`);
     }
 }
 export function assertCheckoutInput(input) {

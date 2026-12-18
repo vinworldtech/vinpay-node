@@ -25,7 +25,7 @@ class VinPay {
         };
         this.transactions = {
             verify: async (reference, expected) => {
-                (0, validation_js_1.assertReference)(reference);
+                (0, validation_js_1.assertLookupReference)(reference);
                 if (expected !== undefined)
                     (0, money_js_1.assertMoney)(expected.amount, 'expected.amount');
                 const transaction = await adapter.verifyTransaction(reference);

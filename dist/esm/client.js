@@ -1,7 +1,7 @@
 import { VinPayError } from './errors.js';
 import { createProvider } from './providers/index.js';
 import { assertMoney, toMajorString } from './money.js';
-import { assertAccountLookup, assertCheckoutInput, assertRawBody, assertReference, } from './validation.js';
+import { assertAccountLookup, assertCheckoutInput, assertRawBody, assertLookupReference, } from './validation.js';
 /**
  * The public entry point. It validates every input, then delegates to one provider adapter,
  * so apps call the same methods whichever provider is behind it.
@@ -22,7 +22,7 @@ export class VinPay {
         };
         this.transactions = {
             verify: async (reference, expected) => {
-                assertReference(reference);
+                assertLookupReference(reference);
                 if (expected !== undefined)
                     assertMoney(expected.amount, 'expected.amount');
                 const transaction = await adapter.verifyTransaction(reference);
