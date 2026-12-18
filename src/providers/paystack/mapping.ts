@@ -15,6 +15,7 @@ const STATUS_MAP: Readonly<Record<string, TransactionStatus>> = {
 
 const EVENT_MAP: Readonly<Record<string, VinPayEventType>> = {
   'charge.success': 'payment.succeeded',
+  'charge.failed': 'payment.failed',
   'transfer.success': 'payout.succeeded',
   'transfer.failed': 'payout.failed',
   'transfer.reversed': 'payout.failed',
@@ -48,19 +49,24 @@ export function mapTransaction(data: PaystackTransaction, raw: unknown): Transac
   };
 }
 
-export function mapEvent(body: PaystackWebhook): VinPayEvent {
+/**
+ * `bodyDigest` names events whose data has no id (such as Paystack's `ping`), so every event
+ * still gets a stable id for a webhook_events unique key.
+ */
+export function mapEvent(body: PaystackWebhook, bodyDigest: string): VinPayEvent {
   const data = body.data ?? {};
-  const type = EVENT_MAP[body.event ?? ''] ?? 'unknown';
-  // Paystack sends no event id; the event name plus the object id is unique per delivery
-  // target, which is what a webhook_events unique key needs.
-  const objectId = data.id ?? data.reference ?? data.transfer_code;
-  if (body.event === undefined || objectId === undefined || objectId === null) {
-    throw new VinPayError('provider_error', 'Paystack webhook is missing its event or data id', {
+  if (typeof body.event !== 'string' || body.event === '') {
+    throw new VinPayError('provider_error', 'Paystack webhook has no event name', {
       provider: 'paystack',
     });
   }
+  const type = EVENT_MAP[body.event] ?? 'unknown';
+  // The body carries no event id; the event name plus the object id identifies a delivery,
+  // and stays the same when Paystack retries or resends it.
+  const objectId = data.id ?? data.reference ?? data.transfer_code;
+  const suffix = objectId === undefined || objectId === null ? bodyDigest : String(objectId);
   return {
-    id: `${body.event}:${String(objectId)}`,
+    id: `${body.event}:${suffix}`,
     type,
     reference: typeof data.reference === 'string' ? data.reference : null,
     provider: 'paystack',

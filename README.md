@@ -1,4 +1,4 @@
-# VinPay for Node.js
+﻿# VinPay for Node.js
 
 One API for **Paystack**, **Flutterwave** and **Monnify**. Write your payment code once and
 switch providers by changing a key.
@@ -14,7 +14,8 @@ import { money, VinPay } from '@vinworld/vinpay';
 
 const pay = VinPay.create({
   provider: 'paystack',
-  secretKey: process.env.PAYSTACK_SECRET_KEY!, // sk_test_... or sk_live_...
+  apiKey: process.env.PAYSTACK_API_KEY!,          // rk_test_... or rk_live_...
+  webhookSecret: process.env.PAYSTACK_WEBHOOK_SECRET, // whsec_..., needed for webhooks
 });
 
 pay.environment; // 'test' or 'live', read from the key
@@ -40,7 +41,7 @@ You never set a "mode". VinPay reads the environment from the key you pass:
 
 | Provider    | Test key starts with | Live key starts with |
 | ----------- | -------------------- | -------------------- |
-| Paystack    | `sk_test_`           | `sk_live_`           |
+| Paystack    | `rk_test_` (restricted) or `sk_test_` | `rk_live_` or `sk_live_` |
 | Flutterwave | `FLWSECK_TEST-`      | `FLWSECK-`           |
 | Monnify     | `MK_TEST_` (API key) | `MK_PROD_` (API key) |
 
@@ -106,7 +107,10 @@ Events are normalized to `payment.succeeded`, `payment.failed`, `payout.succeede
 
 | Provider | Signature header        | Check                                        | Event id                         |
 | -------- | ----------------------- | -------------------------------------------- | -------------------------------- |
-| Paystack | `x-paystack-signature`  | HMAC-SHA512 of the raw body with the secret key | `<event>:<data.id>`, e.g. `charge.success:4099260516` |
+| Paystack | `Paystack-Signature`    | HMAC-SHA512 of `t.<raw body>` with your `whsec_` signing secret; `t` must be within 300 s; every `v1` is checked | `<event>:<data.id>`, e.g. `charge.success:4099260516` |
+| Paystack (older accounts) | `x-paystack-signature` | HMAC-SHA512 of the raw body with an `sk_` secret key. Used only when no `webhookSecret` is set | same |
+
+Paystack's restricted keys (`rk_`) cannot verify webhooks, so set `webhookSecret` (Developers > API configuration > webhook signing secret). During a secret rotation, pass both: `webhookSecret: [oldSecret, newSecret]`.
 
 In `raw`, Paystack's reusable card `authorization_code` is replaced by `[redacted]`, because with
 your secret key it can charge the card again and `raw` often ends up in logs. Use
@@ -155,12 +159,13 @@ npm run typecheck
 ```
 
 `npm test` never calls a real provider. Contract tests replay fixtures in `test/fixtures`.
-To call Paystack's test mode for real, pass a **test** key (a live key is refused):
+To call Paystack's test mode for real, put a **test** key in `.env` (git-ignored; a live key is refused). A restricted key needs the **Transactions: Write** permission:
 
 ```powershell
-$env:PAYSTACK_TEST_SECRET_KEY = "sk_test_..."; npm run test:sandbox
+# .env contains: PAYSTACK_TEST_API_KEY=rk_test_...
+npm run build; node --env-file=.env --test sandbox/paystack.sandbox.mjs
 ```
 
 ## License
 
-MIT © VinTechWorld
+MIT Â© VinTechWorld

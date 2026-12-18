@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -19,7 +19,7 @@ function paystack(routes) {
     const next = typeof route === 'function' ? route(searchParams, calls.length) : route;
     return new Response(next.body, { status: next.status ?? 200 });
   };
-  const pay = VinPay.create({ provider: 'paystack', secretKey: KEY, fetch });
+  const pay = VinPay.create({ provider: 'paystack', apiKey: KEY, fetch });
   return { pay, calls };
 }
 
@@ -34,18 +34,18 @@ const checkoutInput = {
 
 test('create reads the environment from the key', () => {
   const fetch = async () => new Response('{}');
-  assert.equal(VinPay.create({ provider: 'paystack', secretKey: 'sk_test_x', fetch }).environment, 'test');
-  assert.equal(VinPay.create({ provider: 'paystack', secretKey: 'sk_live_x', fetch }).environment, 'live');
+  assert.equal(VinPay.create({ provider: 'paystack', apiKey: 'sk_test_x', fetch }).environment, 'test');
+  assert.equal(VinPay.create({ provider: 'paystack', apiKey: 'sk_live_x', fetch }).environment, 'live');
 });
 
 test('create fails at start-up on a missing, wrong or unexpected key', () => {
-  assert.throws(() => VinPay.create({ provider: 'paystack', secretKey: '' }), code('auth_failed'));
-  assert.throws(() => VinPay.create({ provider: 'paystack', secretKey: 'pk_test_public' }), code('invalid_input'));
+  assert.throws(() => VinPay.create({ provider: 'paystack', apiKey: '' }), code('auth_failed'));
+  assert.throws(() => VinPay.create({ provider: 'paystack', apiKey: 'pk_test_public' }), code('invalid_input'));
   assert.throws(
-    () => VinPay.create({ provider: 'paystack', secretKey: 'sk_test_x', expectEnvironment: 'live' }),
+    () => VinPay.create({ provider: 'paystack', apiKey: 'sk_test_x', expectEnvironment: 'live' }),
     code('invalid_input'),
   );
-  assert.throws(() => VinPay.create({ provider: 'stripe', secretKey: 'x' }), /supports: paystack/);
+  assert.throws(() => VinPay.create({ provider: 'stripe', apiKey: 'x' }), /supports: paystack/);
 });
 
 test('checkout sends kobo as a string with the bearer key', async () => {
@@ -227,4 +227,102 @@ test('account resolve, and an unknown account is not_found', async () => {
 test('a status:false envelope with HTTP 200 is a provider error', async () => {
   const { pay } = paystack({ 'GET /transaction/verify/ord_001': { body: '{"status":false,"message":"Something odd"}' } });
   await assert.rejects(pay.transactions.verify('ord_001'), (error) => error.code === 'provider_error' && /Something odd/.test(error.message));
+});
+
+// Restricted keys and the Paystack-Signature scheme (signing secret, whsec_).
+const RK = 'rk_test_restrictedkey'; // gitleaks:allow (made-up key)
+const WHSEC = 'whsec_signingsecretone'; // gitleaks:allow (made-up secret)
+const WHSEC_NEXT = 'whsec_signingsecrettwo'; // gitleaks:allow (made-up secret)
+const NOW = 1_760_270_400;
+
+function signedPay(webhookSecret, apiKey = RK) {
+  return VinPay.create({ provider: 'paystack', apiKey, webhookSecret, now: () => NOW, fetch: async () => new Response('{}') });
+}
+
+function signHeader(body, entries, t = NOW) {
+  const parts = entries.map(([kid, secret]) => `v1=${kid}:${createHmac('sha512', secret).update(`${t}.`).update(body).digest('hex')}`);
+  return [`t=${t}`, ...parts].join(',');
+}
+
+test('restricted keys set the environment like secret keys', () => {
+  assert.equal(signedPay(undefined, 'rk_test_x').environment, 'test');
+  assert.equal(signedPay(undefined, 'rk_live_x').environment, 'live');
+});
+
+test('a restricted key without a signing secret explains what to configure', async () => {
+  const pay = signedPay(undefined);
+  await assert.rejects(pay.webhooks.parse(fixture('webhook-charge-success.json'), {}), (error) =>
+    error.code === 'invalid_input' && /webhookSecret \(whsec_/.test(error.message),
+  );
+});
+
+test('webhookSecret must be a whsec_ secret', () => {
+  assert.throws(() => signedPay('not-a-secret'), code('invalid_input'));
+  assert.throws(() => signedPay([]), code('invalid_input'));
+  assert.throws(() => signedPay([WHSEC, 'sk_test_x']), code('invalid_input'));
+});
+
+test('Paystack-Signature: a valid header is accepted', async () => {
+  const pay = signedPay(WHSEC);
+  const body = fixture('webhook-charge-success.json');
+  const event = await pay.webhooks.parse(body, { 'paystack-signature': signHeader(body, [['whk_1', WHSEC]]) });
+  assert.equal(event.type, 'payment.succeeded');
+  assert.equal(event.id, 'charge.success:4099260516');
+
+  const viaBuffer = await pay.webhooks.parse(Buffer.from(body), new Headers({ 'Paystack-Signature': signHeader(body, [['whk_1', WHSEC]]) }));
+  assert.equal(viaBuffer.id, event.id);
+});
+
+test('Paystack-Signature: any v1 entry may match during a rotation', async () => {
+  const body = fixture('webhook-charge-success.json');
+  const header = signHeader(body, [['whk_old', WHSEC], ['whk_new', WHSEC_NEXT]]);
+  await assert.doesNotReject(signedPay(WHSEC_NEXT).webhooks.parse(body, { 'paystack-signature': header }));
+  await assert.doesNotReject(signedPay([WHSEC, WHSEC_NEXT]).webhooks.parse(body, { 'paystack-signature': header }));
+});
+
+test('Paystack-Signature: replay window is 300 seconds either side', async () => {
+  const pay = signedPay(WHSEC);
+  const body = fixture('webhook-charge-success.json');
+  await assert.doesNotReject(pay.webhooks.parse(body, { 'paystack-signature': signHeader(body, [['k', WHSEC]], NOW - 300) }));
+  await assert.doesNotReject(pay.webhooks.parse(body, { 'paystack-signature': signHeader(body, [['k', WHSEC]], NOW + 300) }));
+  await assert.rejects(pay.webhooks.parse(body, { 'paystack-signature': signHeader(body, [['k', WHSEC]], NOW - 301) }), code('invalid_signature'));
+  await assert.rejects(pay.webhooks.parse(body, { 'paystack-signature': signHeader(body, [['k', WHSEC]], NOW + 301) }), code('invalid_signature'));
+});
+
+test('Paystack-Signature: wrong secret, tampering, bad headers and the old header are refused', async () => {
+  const pay = signedPay(WHSEC);
+  const body = fixture('webhook-charge-success.json');
+  const good = signHeader(body, [['k', WHSEC]]);
+  const legacy = createHmac('sha512', 'sk_test_x').update(body).digest('hex');
+  const refused = [
+    [body, { 'paystack-signature': signHeader(body, [['k', WHSEC_NEXT]]) }],
+    [body.replace('1250000', '1'), { 'paystack-signature': good }],
+    [body, { 'paystack-signature': good.replace(`t=${NOW}`, `t=${NOW + 1}`) }],
+    [body, { 'paystack-signature': `${good},t=${NOW}` }],
+    [body, { 'paystack-signature': `t=${NOW}` }],
+    [body, { 'paystack-signature': good.toUpperCase() }],
+    [body, {}],
+    [body, { 'x-paystack-signature': legacy }],
+  ];
+  for (const [candidate, headers] of refused) {
+    await assert.rejects(pay.webhooks.parse(candidate, headers), code('invalid_signature'), JSON.stringify(headers));
+  }
+});
+
+test('a ping or any event without a data id still gets a stable id', async () => {
+  const pay = signedPay(WHSEC);
+  const body = '{"event":"ping","data":{}}';
+  const first = await pay.webhooks.parse(body, { 'paystack-signature': signHeader(body, [['k', WHSEC]]) });
+  const again = await pay.webhooks.parse(body, { 'paystack-signature': signHeader(body, [['k', WHSEC]]) });
+  assert.equal(first.type, 'unknown');
+  assert.match(first.id, /^ping:[0-9a-f]{24}$/);
+  assert.equal(first.id, again.id);
+});
+
+test('charge.failed maps to payment.failed', async () => {
+  const pay = signedPay(WHSEC);
+  const body = '{"event":"charge.failed","data":{"id":9,"reference":"ord_009"}}';
+  const event = await pay.webhooks.parse(body, { 'paystack-signature': signHeader(body, [['k', WHSEC]]) });
+  assert.equal(event.type, 'payment.failed');
+  assert.equal(event.reference, 'ord_009');
 });

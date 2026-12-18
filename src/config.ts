@@ -15,10 +15,20 @@ export interface CommonConfig {
 
 export interface PaystackConfig extends CommonConfig {
   readonly provider: 'paystack';
-  /** `sk_test_...` for the sandbox or `sk_live_...` for production. */
-  readonly secretKey: string;
+  /**
+   * A restricted key (`rk_test_...` / `rk_live_...`) from Developers > API configuration, or an
+   * older all-access secret key (`sk_test_...` / `sk_live_...`).
+   */
+  readonly apiKey: string;
+  /**
+   * The webhook signing secret (`whsec_...`) that verifies the `Paystack-Signature` header.
+   * Needed to receive webhooks with a restricted key. Pass two during a rotation overlap.
+   */
+  readonly webhookSecret?: string | readonly string[];
   /** Override the API host, for example to route through a proxy. */
   readonly baseUrl?: string;
+  /** Current Unix time in seconds, for the webhook replay window. Only tests need this. */
+  readonly now?: () => number;
 }
 
 export type VinPayConfig = PaystackConfig;

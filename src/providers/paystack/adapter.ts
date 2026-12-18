@@ -1,7 +1,7 @@
+import { createHash } from 'node:crypto';
 import type { PaystackConfig } from '../../config.js';
-import { hmacHex, safeEqual } from '../../crypto.js';
 import { assertEnvironment, detectEnvironment } from '../../environment.js';
-import { VinPayError } from '../../errors.js';
+import { invalidInput, VinPayError } from '../../errors.js';
 import type { VinPayEvent } from '../../events.js';
 import { getHeader } from '../../headers.js';
 import { HttpClient } from '../../http.js';
@@ -17,6 +17,12 @@ import type {
   WebhookHeaders,
 } from '../../types.js';
 import { mapBanks, mapEvent, mapTransaction } from './mapping.js';
+import {
+  LEGACY_SIGNATURE_HEADER,
+  PAYSTACK_SIGNATURE_HEADER,
+  verifyLegacyWebhook,
+  verifySignedWebhook,
+} from './signature.js';
 import type {
   PaystackBank,
   PaystackInitializeData,
@@ -27,25 +33,29 @@ import type {
 } from './types.js';
 
 export const PAYSTACK_BASE_URL = 'https://api.paystack.co';
-export const PAYSTACK_SIGNATURE_HEADER = 'x-paystack-signature';
 // Paystack caps perPage at 100; a few pages cover every Nigerian bank and MFB.
 const BANK_PAGE_SIZE = 100;
 const MAX_BANK_PAGES = 20;
+const WEBHOOK_SECRET_PREFIX = 'whsec_';
 
 export class PaystackProvider implements PaymentProvider {
   readonly name = 'paystack' as const;
   readonly environment: Environment;
-  private readonly secretKey: string;
+  private readonly apiKey: string;
+  private readonly webhookSecrets: readonly string[];
+  private readonly now: () => number;
   private readonly http: HttpClient;
 
   constructor(config: PaystackConfig) {
-    this.environment = detectEnvironment('paystack', config.secretKey);
+    this.environment = detectEnvironment('paystack', config.apiKey);
     assertEnvironment('paystack', this.environment, config.expectEnvironment);
-    this.secretKey = config.secretKey.trim();
+    this.apiKey = config.apiKey.trim();
+    this.webhookSecrets = readWebhookSecrets(config.webhookSecret);
+    this.now = config.now ?? (() => Math.floor(Date.now() / 1000));
     this.http = new HttpClient({
       provider: 'paystack',
       baseUrl: config.baseUrl ?? PAYSTACK_BASE_URL,
-      authHeaders: () => ({ Authorization: `Bearer ${this.secretKey}` }),
+      authHeaders: () => ({ Authorization: `Bearer ${this.apiKey}` }),
       ...(config.fetch === undefined ? {} : { fetch: config.fetch }),
       ...(config.timeoutMs === undefined ? {} : { timeoutMs: config.timeoutMs }),
     });
@@ -88,14 +98,39 @@ export class PaystackProvider implements PaymentProvider {
   }
 
   async parseWebhook(rawBody: RawBody, headers: WebhookHeaders): Promise<VinPayEvent> {
-    const signature = getHeader(headers, PAYSTACK_SIGNATURE_HEADER);
-    const expected = hmacHex('sha512', this.secretKey, rawBody);
-    if (signature === undefined || !safeEqual(signature.trim().toLowerCase(), expected)) {
-      throw new VinPayError('invalid_signature', 'Paystack webhook signature does not match', {
-        provider: 'paystack',
-      });
+    this.verifyWebhook(rawBody, headers);
+    return mapEvent(parseJson(rawBody), createHash('sha256').update(rawBody).digest('hex').slice(0, 24));
+  }
+
+  /**
+   * With a signing secret configured, only `Paystack-Signature` is accepted. Without one, the
+   * older `x-paystack-signature` check works only for an sk_ secret key: restricted keys
+   * cannot verify webhooks.
+   */
+  private verifyWebhook(rawBody: RawBody, headers: WebhookHeaders): void {
+    if (this.webhookSecrets.length > 0) {
+      const header = getHeader(headers, PAYSTACK_SIGNATURE_HEADER);
+      if (header === undefined) {
+        throw signatureError(
+          'Paystack-Signature header is missing. If your events do not carry it yet, the signing ' +
+            'secret for this mode is not active on the dashboard',
+        );
+      }
+      if (verifySignedWebhook(rawBody, header, this.webhookSecrets, this.now()) === null) {
+        throw signatureError('Paystack-Signature does not match, or is outside the 300-second window');
+      }
+      return;
     }
-    return mapEvent(parseJson(rawBody));
+    if (!this.apiKey.startsWith('sk_')) {
+      throw invalidInput(
+        'Set webhookSecret (whsec_...) to verify Paystack webhooks: restricted keys cannot ' +
+          'check webhook signatures. Find it under Developers > API configuration',
+      );
+    }
+    const legacy = getHeader(headers, LEGACY_SIGNATURE_HEADER);
+    if (legacy === undefined || !verifyLegacyWebhook(rawBody, legacy, this.apiKey)) {
+      throw signatureError('x-paystack-signature does not match');
+    }
   }
 
   async listBanks(): Promise<readonly Bank[]> {
@@ -131,6 +166,21 @@ export class PaystackProvider implements PaymentProvider {
     const data = expectData(response, 'account resolve');
     return { accountNumber: data.account_number, accountName: data.account_name, bankCode };
   }
+}
+
+function readWebhookSecrets(value: string | readonly string[] | undefined): readonly string[] {
+  if (value === undefined) return [];
+  const secrets = (typeof value === 'string' ? [value] : [...value]).map((secret) =>
+    typeof secret === 'string' ? secret.trim() : '',
+  );
+  if (secrets.length === 0 || secrets.some((secret) => !secret.startsWith(WEBHOOK_SECRET_PREFIX))) {
+    throw invalidInput(`webhookSecret must be a Paystack signing secret starting with "${WEBHOOK_SECRET_PREFIX}"`);
+  }
+  return secrets;
+}
+
+function signatureError(message: string): VinPayError {
+  return new VinPayError('invalid_signature', message, { provider: 'paystack' });
 }
 
 function expectData<T>(response: PaystackResponse<T>, operation: string): T {

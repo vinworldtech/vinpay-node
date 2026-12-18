@@ -2,17 +2,22 @@ import { invalidInput, VinPayError } from './errors.js';
 import type { Environment, ProviderName } from './types.js';
 
 interface KeyPrefixes {
-  readonly test: string;
-  readonly live: string;
+  readonly test: readonly string[];
+  readonly live: readonly string[];
   readonly keyName: string;
 }
 
 // The key decides the environment, so no separate "mode" setting can disagree with it.
-// Monnify marks the environment on its API key; the other two on the secret key.
+// Paystack issues restricted keys (rk_) to new accounts; older accounts may still hold an
+// all-access secret key (sk_). Monnify marks the environment on its API key.
 const KEY_PREFIXES: Readonly<Record<ProviderName, KeyPrefixes>> = {
-  paystack: { test: 'sk_test_', live: 'sk_live_', keyName: 'Paystack secret key' },
-  flutterwave: { test: 'FLWSECK_TEST-', live: 'FLWSECK-', keyName: 'Flutterwave secret key' },
-  monnify: { test: 'MK_TEST_', live: 'MK_PROD_', keyName: 'Monnify API key' },
+  paystack: {
+    test: ['rk_test_', 'sk_test_'],
+    live: ['rk_live_', 'sk_live_'],
+    keyName: 'Paystack API key',
+  },
+  flutterwave: { test: ['FLWSECK_TEST-'], live: ['FLWSECK-'], keyName: 'Flutterwave secret key' },
+  monnify: { test: ['MK_TEST_'], live: ['MK_PROD_'], keyName: 'Monnify API key' },
 };
 
 export function detectEnvironment(provider: ProviderName, key: unknown): Environment {
@@ -23,11 +28,11 @@ export function detectEnvironment(provider: ProviderName, key: unknown): Environ
     });
   }
   const trimmed = key.trim();
-  if (trimmed.startsWith(prefixes.test)) return 'test';
-  if (trimmed.startsWith(prefixes.live)) return 'live';
+  if (prefixes.test.some((prefix) => trimmed.startsWith(prefix))) return 'test';
+  if (prefixes.live.some((prefix) => trimmed.startsWith(prefix))) return 'live';
   throw invalidInput(
     `This does not look like a ${prefixes.keyName}: it should start with ` +
-      `"${prefixes.test}" (test) or "${prefixes.live}" (live)`,
+      `${quoteAll(prefixes.test)} (test) or ${quoteAll(prefixes.live)} (live)`,
   );
 }
 
@@ -44,4 +49,8 @@ export function assertEnvironment(
   throw invalidInput(
     `${KEY_PREFIXES[provider].keyName} is a ${actual} key, but expectEnvironment is "${expected}"`,
   );
+}
+
+function quoteAll(prefixes: readonly string[]): string {
+  return prefixes.map((prefix) => `"${prefix}"`).join(' or ');
 }
