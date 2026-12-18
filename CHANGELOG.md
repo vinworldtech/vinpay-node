@@ -15,7 +15,8 @@ Paystack adapter.
   signing secret. A restricted key without `webhookSecret` gets a clear setup error.
 - `charge.failed` maps to `payment.failed`. Events with no data id (such as `ping`) get a
   stable id from a hash of the body.
-- Checked against Paystack test mode: the bank list works with a restricted key.
+- Checked against Paystack test mode with a restricted key: checkout, verify and the bank list
+  all pass. The key needs only **Transactions: Write**.
 - Checkout through `/transaction/initialize`, with kobo sent as a string so no float is involved.
 - Verify through `/transaction/verify`. Paystack's statuses map to VinPay's, and unknown or
   in-flight statuses map to `pending`. Non-NGN currencies are refused.

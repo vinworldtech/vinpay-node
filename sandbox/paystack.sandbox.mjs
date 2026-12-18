@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { money, VinPay } from '../dist/esm/index.js';
 
-// A restricted key (rk_test_) needs at least Transactions: Write for these calls.
+// A restricted key (rk_test_) needs Transactions: Write for these calls (confirmed 2026-12-18).
 const secretKey = process.env.PAYSTACK_TEST_API_KEY ?? process.env.PAYSTACK_TEST_SECRET_KEY;
 const skip = secretKey ? false : 'set PAYSTACK_TEST_API_KEY to run the Paystack sandbox tests';
 
