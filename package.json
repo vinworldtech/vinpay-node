@@ -1,6 +1,6 @@
 ﻿{
   "name": "@vinworld/vinpay",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "One API for Paystack, Flutterwave and Monnify payments in Node.js and TypeScript.",
   "keywords": [
     "vinpay",
@@ -54,7 +54,7 @@
     "build": "npm run clean && npm run build:esm && npm run build:cjs",
     "typecheck": "tsc -p tsconfig.esm.json --noEmit",
     "test": "npm run build && node --test",
-    "test:sandbox": "npm run build && node --test sandbox/paystack.sandbox.mjs",
+    "test:sandbox": "npm run build && node --test sandbox/",
     "prepare": "npm run build",
     "prepublishOnly": "npm test"
   },

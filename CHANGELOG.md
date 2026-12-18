@@ -2,7 +2,33 @@
 
 All notable changes to `@vinworld/vinpay` are recorded here. Versions follow semantic versioning.
 
-## 0.2.0 (unreleased)
+## 0.3.0 (unreleased)
+
+Monnify adapter.
+
+- `VinPay.create({ provider: 'monnify', apiKey, secretKey, contractCode })`. `MK_TEST_` or
+  `MK_PROD_` decides test or live and picks the API host. Missing keys or contract code fail at
+  start-up.
+- Logs in with Basic auth and caches the access token, renewing it a minute early. Parallel
+  requests share one login, and a call whose cached token is refused (401) logs in again and
+  retries once.
+- Checkout through `/api/v1/merchant/transactions/init-transaction`, with naira built from the
+  exact kobo string. The returned reference must match the one sent, as Monnify advises.
+- Verify through `/api/v2/merchant/transactions/query`. PAID and OVERPAID map to succeeded,
+  PARTIALLY_PAID to failed, CANCELLED and EXPIRED to abandoned; unknown statuses stay pending.
+  Fees are the amount paid minus the settlement amount. Monnify's Lagos-time dates are read in
+  both of their formats.
+- Webhooks: `monnify-signature` (HMAC-SHA512 of the raw body with the secret key), compared in
+  constant time. Monnify does not sign sandbox webhooks, so `allowUnsignedTestWebhooks` accepts
+  them with a test key only. Collection, disbursement and refund events are normalized.
+- Bank list through `/api/v1/banks` and account resolve through
+  `/api/v2/disbursements/account/validate`.
+- The card token is redacted from `raw`.
+- Checked against Monnify's sandbox: checkout (including kobo), verify, duplicate and unknown
+  references, and the bank list all pass. An unpaid transaction reports amount 0.00.
+- `npm run test:sandbox` now runs every provider's sandbox suite.
+
+## 0.2.0
 
 Paystack adapter.
 

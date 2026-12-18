@@ -3,8 +3,8 @@
 One API for **Paystack**, **Flutterwave** and **Monnify**. Write your payment code once and
 switch providers by changing a key.
 
-> **Status: 0.2.** Paystack is supported: checkout, verify, webhooks, the bank list and account
-> resolve. Monnify and Flutterwave arrive in 0.3. 1.0 is the first release recommended for
+> **Status: 0.3.** Paystack and Monnify are supported: checkout, verify, webhooks, the bank list
+> and account resolve. Flutterwave arrives next. 1.0 is the first release recommended for
 > production.
 
 ## Quick start
@@ -20,6 +20,20 @@ const pay = VinPay.create({
 
 pay.environment; // 'test' or 'live', read from the key
 ```
+
+Monnify takes three values from Developers > API Keys & Contracts:
+
+```ts
+const pay = VinPay.create({
+  provider: 'monnify',
+  apiKey: process.env.MONNIFY_API_KEY!,            // MK_TEST_... or MK_PROD_...
+  secretKey: process.env.MONNIFY_SECRET_KEY!,      // also verifies webhooks
+  contractCode: process.env.MONNIFY_CONTRACT_CODE!,
+});
+```
+
+The key also picks Monnify's host (`sandbox.monnify.com` or `api.monnify.com`). VinPay logs in,
+caches the access token, renews it before it expires and once more if Monnify rejects it.
 
 ## Install
 
@@ -109,11 +123,17 @@ Events are normalized to `payment.succeeded`, `payment.failed`, `payout.succeede
 | -------- | ----------------------- | -------------------------------------------- | -------------------------------- |
 | Paystack | `Paystack-Signature`    | HMAC-SHA512 of `t.<raw body>` with your `whsec_` signing secret; `t` must be within 300 s; every `v1` is checked | `<event>:<data.id>`, e.g. `charge.success:4099260516` |
 | Paystack (older accounts) | `x-paystack-signature` | HMAC-SHA512 of the raw body with an `sk_` secret key. Used only when no `webhookSecret` is set | same |
+| Monnify  | `monnify-signature`     | HMAC-SHA512 of the raw body with your secret key | `<eventType>:<transactionReference>`, e.g. `SUCCESSFUL_TRANSACTION:MNFY\|04\|...` |
 
 Paystack's restricted keys (`rk_`) cannot verify webhooks, so set `webhookSecret` (Developers > API configuration > webhook signing secret). During a secret rotation, pass both: `webhookSecret: [oldSecret, newSecret]`.
 
-In `raw`, Paystack's reusable card `authorization_code` is replaced by `[redacted]`, because with
-your secret key it can charge the card again and `raw` often ends up in logs. Use
+**Monnify does not sign sandbox webhooks**, only live ones. With a test key, set
+`allowUnsignedTestWebhooks: true` to accept them, and confirm every payment with
+`transactions.verify` before giving value (step 3 above). VinPay refuses that setting with a live
+key, and a signature that is present is always checked.
+
+In `raw`, Paystack's reusable card `authorization_code` and Monnify's `cardToken` are replaced by
+`[redacted]`, because with your keys they can charge the card again and `raw` often ends up in logs. Use
 `pay.provider()` if you need card tokens for recurring charges.
 
 ## Errors
@@ -165,6 +185,19 @@ To call Paystack's test mode for real, put a **test** key in `.env` (git-ignored
 # .env contains: PAYSTACK_TEST_API_KEY=rk_test_...
 npm run build; node --env-file=.env --test sandbox/paystack.sandbox.mjs
 ```
+
+For Monnify, add `MONNIFY_TEST_API_KEY=MK_TEST_...`, `MONNIFY_TEST_SECRET_KEY=...` and
+`MONNIFY_TEST_CONTRACT_CODE=...`, then run `sandbox/monnify.sandbox.mjs` the same way.
+
+### Provider differences worth knowing
+
+- **Monnify, unpaid transactions:** until the customer pays, Monnify reports the amount as 0.00,
+  so `verify` on a pending Monnify payment returns `amount.minor === 0n`. Paid ones carry the
+  real amount, and an expected amount is only judged on succeeded payments.
+- **Monnify, fees:** Monnify reports what it settles, so `fees` is the amount paid minus the
+  settlement amount.
+- **Monnify, statuses:** `OVERPAID` counts as succeeded (and `verify` with an expected amount
+  flags the difference); `PARTIALLY_PAID` counts as failed.
 
 ## License
 

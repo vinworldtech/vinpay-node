@@ -31,4 +31,22 @@ export interface PaystackConfig extends CommonConfig {
   readonly now?: () => number;
 }
 
-export type VinPayConfig = PaystackConfig;
+export interface MonnifyConfig extends CommonConfig {
+  readonly provider: 'monnify';
+  /** The API key from Developers > API Keys & Contracts: `MK_TEST_...` or `MK_PROD_...`. */
+  readonly apiKey: string;
+  /** The secret key shown next to the API key. It also verifies the `monnify-signature` header. */
+  readonly secretKey: string;
+  /** The contract code shown next to the keys. Every checkout is created under it. */
+  readonly contractCode: string;
+  /**
+   * Monnify does not sign sandbox webhooks. With a test key, set this to accept them unsigned;
+   * then confirm each payment with `transactions.verify` before giving value. Refused with a
+   * live key, where every webhook must carry a valid signature.
+   */
+  readonly allowUnsignedTestWebhooks?: boolean;
+  /** Override the API host. By default the key picks sandbox.monnify.com or api.monnify.com. */
+  readonly baseUrl?: string;
+}
+
+export type VinPayConfig = PaystackConfig | MonnifyConfig;
