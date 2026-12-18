@@ -44,6 +44,8 @@ Monnify and Flutterwave adapters. All three providers are now supported.
 - Checked against Monnify's sandbox: checkout (including kobo), verify, duplicate and unknown
   references, and the bank list all pass. An unpaid transaction reports amount 0.00.
 - `npm run test:sandbox` now runs every provider's sandbox suite.
+- `transactions.verify` accepts provider-generated references containing `|`, such as Monnify's
+  `MNFY|...` references on reserved-account deposits. Checkout references keep the stricter rule.
 
 ## 0.2.0
 

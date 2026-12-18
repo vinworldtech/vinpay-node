@@ -19,7 +19,7 @@ import {
   assertAccountLookup,
   assertCheckoutInput,
   assertRawBody,
-  assertReference,
+  assertLookupReference,
 } from './validation.js';
 
 export interface VerifyExpectation {
@@ -55,7 +55,7 @@ export class VinPay {
     };
     this.transactions = {
       verify: async (reference, expected) => {
-        assertReference(reference);
+        assertLookupReference(reference);
         if (expected !== undefined) assertMoney(expected.amount, 'expected.amount');
         const transaction = await adapter.verifyTransaction(reference);
         return checkTransaction(transaction, reference, expected, adapter.name);
