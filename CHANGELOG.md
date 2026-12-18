@@ -4,7 +4,24 @@ All notable changes to `@vinworld/vinpay` are recorded here. Versions follow sem
 
 ## 0.3.0 (unreleased)
 
-Monnify adapter.
+Monnify and Flutterwave adapters. All three providers are now supported.
+
+### Flutterwave
+
+- `VinPay.create({ provider: 'flutterwave', secretKey, webhookSecretHash })`. `FLWSECK_TEST-` or
+  `FLWSECK-` decides test or live; a public key or missing key fails at start-up.
+- Checkout through `/v3/payments` (hosted payment link), with naira built from the exact kobo
+  string. Verify through `/v3/transactions/verify_by_reference`; successful, failed, cancelled
+  and reversed map to VinPay statuses, anything else stays pending. `app_fee` becomes `fees`.
+- Webhooks: `verif-hash` compared in constant time with `webhookSecretHash`; webhooks are refused
+  until it is set. `charge.completed` and `transfer.completed` map by their status, and
+  `refund.completed` to `refund.processed`.
+- Bank list through `/v3/banks/NG` and account resolve through `/v3/accounts/resolve`.
+- Checked against Flutterwave's test mode: checkout (including kobo), unknown references, the
+  bank list and account resolve pass. Verify before payment is `not_found`, and a reused
+  reference is accepted at checkout; both are documented.
+
+### Monnify
 
 - `VinPay.create({ provider: 'monnify', apiKey, secretKey, contractCode })`. `MK_TEST_` or
   `MK_PROD_` decides test or live and picks the API host. Missing keys or contract code fail at

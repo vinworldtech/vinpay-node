@@ -3,9 +3,8 @@
 One API for **Paystack**, **Flutterwave** and **Monnify**. Write your payment code once and
 switch providers by changing a key.
 
-> **Status: 0.3.** Paystack and Monnify are supported: checkout, verify, webhooks, the bank list
-> and account resolve. Flutterwave arrives next. 1.0 is the first release recommended for
-> production.
+> **Status: 0.3.** Paystack, Monnify and Flutterwave are supported: checkout, verify, webhooks,
+> the bank list and account resolve. 1.0 is the first release recommended for production.
 
 ## Quick start
 
@@ -34,6 +33,16 @@ const pay = VinPay.create({
 
 The key also picks Monnify's host (`sandbox.monnify.com` or `api.monnify.com`). VinPay logs in,
 caches the access token, renews it before it expires and once more if Monnify rejects it.
+
+Flutterwave uses its v3 secret key, plus the secret hash you choose for webhooks:
+
+```ts
+const pay = VinPay.create({
+  provider: 'flutterwave',
+  secretKey: process.env.FLUTTERWAVE_SECRET_KEY!,             // FLWSECK_TEST-... or FLWSECK-...
+  webhookSecretHash: process.env.FLUTTERWAVE_WEBHOOK_HASH,    // Settings > Webhooks > secret hash
+});
+```
 
 ## Install
 
@@ -124,6 +133,7 @@ Events are normalized to `payment.succeeded`, `payment.failed`, `payout.succeede
 | Paystack | `Paystack-Signature`    | HMAC-SHA512 of `t.<raw body>` with your `whsec_` signing secret; `t` must be within 300 s; every `v1` is checked | `<event>:<data.id>`, e.g. `charge.success:4099260516` |
 | Paystack (older accounts) | `x-paystack-signature` | HMAC-SHA512 of the raw body with an `sk_` secret key. Used only when no `webhookSecret` is set | same |
 | Monnify  | `monnify-signature`     | HMAC-SHA512 of the raw body with your secret key | `<eventType>:<transactionReference>`, e.g. `SUCCESSFUL_TRANSACTION:MNFY\|04\|...` |
+| Flutterwave | `verif-hash`         | Equal (constant-time) to the `webhookSecretHash` you set on the dashboard. Flutterwave has no HMAC, so step 3 below matters most | `<event>:<data.id>`, e.g. `charge.completed:285959875` |
 
 Paystack's restricted keys (`rk_`) cannot verify webhooks, so set `webhookSecret` (Developers > API configuration > webhook signing secret). During a secret rotation, pass both: `webhookSecret: [oldSecret, newSecret]`.
 
@@ -187,7 +197,9 @@ npm run build; node --env-file=.env --test sandbox/paystack.sandbox.mjs
 ```
 
 For Monnify, add `MONNIFY_TEST_API_KEY=MK_TEST_...`, `MONNIFY_TEST_SECRET_KEY=...` and
-`MONNIFY_TEST_CONTRACT_CODE=...`, then run `sandbox/monnify.sandbox.mjs` the same way.
+`MONNIFY_TEST_CONTRACT_CODE=...`, then run `sandbox/monnify.sandbox.mjs` the same way. For
+Flutterwave, add `FLUTTERWAVE_TEST_SECRET_KEY=FLWSECK_TEST-...` and run
+`sandbox/flutterwave.sandbox.mjs`.
 
 ### Provider differences worth knowing
 
@@ -198,6 +210,12 @@ For Monnify, add `MONNIFY_TEST_API_KEY=MK_TEST_...`, `MONNIFY_TEST_SECRET_KEY=..
   settlement amount.
 - **Monnify, statuses:** `OVERPAID` counts as succeeded (and `verify` with an expected amount
   flags the difference); `PARTIALLY_PAID` counts as failed.
+- **Flutterwave, before payment:** Flutterwave creates the transaction only when the customer
+  starts paying, so `verify` right after checkout throws `not_found`. Treat it as "not paid yet".
+- **Flutterwave, reused references:** Flutterwave accepts a reused `tx_ref` when it creates the
+  payment link, so `duplicate_reference` cannot be detected at checkout. Keep references unique.
+- **Flutterwave, amounts:** `amount` is what the order asked for; a fee passed on to the payer is
+  in `charged_amount` inside `raw`. A fee with sub-kobo digits is reported as `fees: null`.
 
 ## License
 

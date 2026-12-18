@@ -49,4 +49,17 @@ export interface MonnifyConfig extends CommonConfig {
   readonly baseUrl?: string;
 }
 
-export type VinPayConfig = PaystackConfig | MonnifyConfig;
+export interface FlutterwaveConfig extends CommonConfig {
+  readonly provider: 'flutterwave';
+  /** The v3 secret key from Settings > API Keys: `FLWSECK_TEST-...` or `FLWSECK-...`. */
+  readonly secretKey: string;
+  /**
+   * The secret hash you chose under Settings > Webhooks. Flutterwave sends it back in the
+   * `verif-hash` header; webhooks are refused until it is set.
+   */
+  readonly webhookSecretHash?: string;
+  /** Override the API host, for example to route through a proxy. */
+  readonly baseUrl?: string;
+}
+
+export type VinPayConfig = PaystackConfig | MonnifyConfig | FlutterwaveConfig;

@@ -1,7 +1,13 @@
 export { VinPay, type VerifyExpectation } from './client.js';
-export type { CommonConfig, MonnifyConfig, PaystackConfig, VinPayConfig } from './config.js';
+export type {
+  CommonConfig,
+  FlutterwaveConfig,
+  MonnifyConfig,
+  PaystackConfig,
+  VinPayConfig,
+} from './config.js';
 export type { FetchLike } from './http.js';
-export { MonnifyProvider, PaystackProvider } from './providers/index.js';
+export { FlutterwaveProvider, MonnifyProvider, PaystackProvider } from './providers/index.js';
 export { assertEnvironment, detectEnvironment } from './environment.js';
 export {
   isVinPayError,
