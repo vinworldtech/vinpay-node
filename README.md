@@ -3,9 +3,22 @@
 One API for **Paystack**, **Flutterwave** and **Monnify**. Write your payment code once and
 switch providers by changing a key.
 
-> **Status: 0.1 (foundation).** The core is done: money handling, errors, events, the HTTP
-> layer, input validation and an in-memory `FakeProvider` for tests. The Paystack adapter
-> comes in 0.2, and Monnify and Flutterwave in 0.3. 1.0 is the first release for production.
+> **Status: 0.2.** Paystack is supported: checkout, verify, webhooks, the bank list and account
+> resolve. Monnify and Flutterwave arrive in 0.3. 1.0 is the first release recommended for
+> production.
+
+## Quick start
+
+```ts
+import { money, VinPay } from '@vinworld/vinpay';
+
+const pay = VinPay.create({
+  provider: 'paystack',
+  secretKey: process.env.PAYSTACK_SECRET_KEY!, // sk_test_... or sk_live_...
+});
+
+pay.environment; // 'test' or 'live', read from the key
+```
 
 ## Install
 
@@ -32,8 +45,7 @@ You never set a "mode". VinPay reads the environment from the key you pass:
 | Monnify     | `MK_TEST_` (API key) | `MK_PROD_` (API key) |
 
 A test key talks to the provider's sandbox and a live key to production. `pay.environment` tells
-you which one is in use. From 0.2, `VinPay.create({ provider, secretKey })` builds a client from
-just a provider name and key. You can also add `expectEnvironment: 'live'` in production, so a test
+you which one is in use. You can also add `expectEnvironment: 'live'` in production, so a test
 key deployed by mistake stops the app at start-up instead of quietly taking sandbox payments.
 
 A missing or empty key is always an error (`auth_failed`). VinPay never falls back to a fake
@@ -92,6 +104,14 @@ app.post('/webhooks/pay', express.raw({ type: 'application/json' }), async (req,
 Events are normalized to `payment.succeeded`, `payment.failed`, `payout.succeeded`,
 `payout.failed`, `refund.processed` or `unknown`. Each event keeps the original body in `raw`.
 
+| Provider | Signature header        | Check                                        | Event id                         |
+| -------- | ----------------------- | -------------------------------------------- | -------------------------------- |
+| Paystack | `x-paystack-signature`  | HMAC-SHA512 of the raw body with the secret key | `<event>:<data.id>`, e.g. `charge.success:4099260516` |
+
+In `raw`, Paystack's reusable card `authorization_code` is replaced by `[redacted]`, because with
+your secret key it can charge the card again and `raw` often ends up in logs. Use
+`pay.provider()` if you need card tokens for recurring charges.
+
 ## Errors
 
 Every failure is a `VinPayError` with a stable `code`:
@@ -130,8 +150,15 @@ const { body, headers } = fake.webhookFor('ord_1'); // a correctly signed webhoo
 
 ```bash
 npm install
-npm test        # builds ESM + CJS, then runs node --test
+npm test        # builds ESM + CJS, then runs node --test (no network)
 npm run typecheck
+```
+
+`npm test` never calls a real provider. Contract tests replay fixtures in `test/fixtures`.
+To call Paystack's test mode for real, pass a **test** key (a live key is refused):
+
+```powershell
+$env:PAYSTACK_TEST_SECRET_KEY = "sk_test_..."; npm run test:sandbox
 ```
 
 ## License

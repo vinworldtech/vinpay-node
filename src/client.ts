@@ -1,4 +1,6 @@
+import type { VinPayConfig } from './config.js';
 import { VinPayError } from './errors.js';
+import { createProvider } from './providers/index.js';
 import type { VinPayEvent } from './events.js';
 import { assertMoney, toMajorString, type Money } from './money.js';
 import type {
@@ -72,6 +74,14 @@ export class VinPay {
         return adapter.resolveAccount(accountNumber, bankCode);
       },
     };
+  }
+
+  /**
+   * Builds a client from a provider name and key. Test or live is read from the key, and a
+   * missing key throws `auth_failed` here, at start-up, rather than on the first payment.
+   */
+  static create(config: VinPayConfig): VinPay {
+    return new VinPay(createProvider(config));
   }
 
   /** Wraps any adapter, including `FakeProvider` from `@vinworld/vinpay/testing`. */
