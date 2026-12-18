@@ -336,3 +336,22 @@ test('an account Monnify cannot validate becomes not_found', async () => {
   });
   await assert.rejects(pay.banks.resolveAccount('0123456789', '058'), code('not_found'));
 });
+
+test('verify accepts Monnify-generated MNFY| references; checkout still refuses "|"', async () => {
+  const ref = 'MNFY|08|20261118142510|000035';
+  const { pay, calls } = monnify({
+    'GET /api/v2/merchant/transactions/query': ok({
+      transactionReference: ref,
+      paymentReference: ref,
+      amountPaid: '5000.00',
+      paymentStatus: 'PAID',
+      currency: 'NGN',
+      paidOn: '18/11/2026 2:25:10 PM',
+    }),
+  });
+  const tx = await pay.transactions.verify(ref);
+  assert.equal(tx.reference, ref);
+  assert.equal(tx.status, 'succeeded');
+  assert.equal(calls.at(-1).searchParams.get('paymentReference'), ref);
+  await assert.rejects(pay.checkout.create({ ...checkoutInput, reference: ref }), code('invalid_input'));
+});
