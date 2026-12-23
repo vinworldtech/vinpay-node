@@ -35,7 +35,8 @@ export const FLUTTERWAVE_SIGNATURE_HEADER = 'verif-hash';
 export class FlutterwaveProvider implements PaymentProvider {
   readonly name = 'flutterwave' as const;
   readonly environment: Environment;
-  private readonly webhookSecretHash: string | null;
+  // A `#` field, unlike a `private` one, stays out of console.log and JSON.stringify.
+  readonly #webhookSecretHash: string | null;
   private readonly http: HttpClient;
 
   constructor(config: FlutterwaveConfig) {
@@ -44,7 +45,7 @@ export class FlutterwaveProvider implements PaymentProvider {
     if (config.webhookSecretHash !== undefined && (typeof config.webhookSecretHash !== 'string' || config.webhookSecretHash.trim() === '')) {
       throw invalidInput('webhookSecretHash must be the non-empty secret hash set under Settings > Webhooks');
     }
-    this.webhookSecretHash = config.webhookSecretHash?.trim() ?? null;
+    this.#webhookSecretHash = config.webhookSecretHash?.trim() ?? null;
     const secretKey = config.secretKey.trim();
     this.http = new HttpClient({
       provider: 'flutterwave',
@@ -96,14 +97,14 @@ export class FlutterwaveProvider implements PaymentProvider {
 
   /** Flutterwave sends your secret hash back unchanged in `verif-hash`; there is no HMAC. */
   async parseWebhook(rawBody: RawBody, headers: WebhookHeaders): Promise<VinPayEvent> {
-    if (this.webhookSecretHash === null) {
+    if (this.#webhookSecretHash === null) {
       throw invalidInput(
         'Set webhookSecretHash to verify Flutterwave webhooks: choose a secret hash under ' +
           'Settings > Webhooks and pass the same value here',
       );
     }
     const signature = getHeader(headers, FLUTTERWAVE_SIGNATURE_HEADER);
-    if (signature === undefined || !safeEqual(signature, this.webhookSecretHash)) {
+    if (signature === undefined || !safeEqual(signature, this.#webhookSecretHash)) {
       throw new VinPayError('invalid_signature', 'verif-hash is missing or does not match', {
         provider: 'flutterwave',
       });

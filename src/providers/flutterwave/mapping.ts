@@ -1,8 +1,12 @@
 import { VinPayError } from '../../errors.js';
 import type { VinPayEvent, VinPayEventType } from '../../events.js';
 import { fromMajor, isCurrency, type Currency, type Money } from '../../money.js';
+import { redactKey } from '../../redact.js';
 import type { Bank, Metadata, Transaction, TransactionStatus } from '../../types.js';
 import type { FlutterwaveBank, FlutterwaveTransaction, FlutterwaveWebhook } from './types.js';
+
+// `data.card.token`, which Flutterwave's tokenized charges accept.
+const CARD_TOKEN = 'token';
 
 // Unlisted statuses (pending, "success-pending-validation"...) are still in flight: pending.
 const STATUS_MAP: Readonly<Record<string, TransactionStatus>> = {
@@ -50,7 +54,7 @@ export function mapTransaction(data: FlutterwaveTransaction, raw: unknown): Tran
     customer: { email: data.customer?.email ?? null, name: data.customer?.name ?? null },
     metadata: readMetadata(data.meta),
     failureReason: status === 'failed' ? (data.processor_response ?? 'failed') : null,
-    raw,
+    raw: redactKey(raw, CARD_TOKEN),
   };
 }
 
@@ -71,7 +75,7 @@ export function mapEvent(body: FlutterwaveWebhook, bodyDigest: string): VinPayEv
     reference: typeof reference === 'string' && reference !== '' ? reference : null,
     provider: 'flutterwave',
     occurredAt: readDate(data.created_at),
-    raw: body,
+    raw: redactKey(body, CARD_TOKEN),
   };
 }
 

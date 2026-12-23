@@ -66,6 +66,23 @@ export function assertRawBody(value: unknown): asserts value is RawBody {
   );
 }
 
+/** Your key travels on every request, so the API host must be encrypted too. */
+export function assertBaseUrl(value: string): void {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw invalidInput('baseUrl must be an absolute URL');
+  }
+  if (!isSecure(url)) {
+    throw invalidInput('baseUrl must use https (http is allowed only for localhost)');
+  }
+}
+
+function isSecure(url: URL): boolean {
+  return url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname));
+}
+
 function assertCallbackUrl(value: unknown): void {
   let url: URL;
   try {
@@ -73,8 +90,7 @@ function assertCallbackUrl(value: unknown): void {
   } catch {
     throw invalidInput('callbackUrl must be an absolute URL');
   }
-  const local = LOCAL_HOSTS.has(url.hostname);
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
+  if (!isSecure(url)) {
     throw invalidInput('callbackUrl must use https (http is allowed only for localhost)');
   }
 }

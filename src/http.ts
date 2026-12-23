@@ -1,5 +1,6 @@
 import { VinPayError, type VinPayErrorCode } from './errors.js';
 import type { ProviderId } from './types.js';
+import { assertBaseUrl } from './validation.js';
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 export type Query = Readonly<Record<string, string | number | undefined>>;
@@ -21,7 +22,9 @@ const DEFAULT_READ_RETRIES = 2;
 const DEFAULT_RETRY_DELAY_MS = 250;
 
 export class HttpClient {
-  constructor(private readonly options: HttpClientOptions) {}
+  constructor(private readonly options: HttpClientOptions) {
+    assertBaseUrl(options.baseUrl);
+  }
 
   async get<T>(path: string, query?: Query): Promise<T> {
     const retries = this.options.readRetries ?? DEFAULT_READ_RETRIES;
@@ -57,6 +60,8 @@ export class HttpClient {
         method,
         headers,
         body: body === undefined ? null : JSON.stringify(body),
+        // Provider APIs do not redirect; following one could hand the request to another host.
+        redirect: 'manual',
         signal: AbortSignal.timeout(this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
       });
     } catch (cause) {
