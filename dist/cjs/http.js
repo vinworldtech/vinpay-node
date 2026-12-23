@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.HttpClient = exports.DEFAULT_TIMEOUT_MS = void 0;
 exports.buildUrl = buildUrl;
 const errors_js_1 = require("./errors.js");
+const validation_js_1 = require("./validation.js");
 exports.DEFAULT_TIMEOUT_MS = 12_000;
 const DEFAULT_READ_RETRIES = 2;
 const DEFAULT_RETRY_DELAY_MS = 250;
@@ -10,6 +11,7 @@ class HttpClient {
     options;
     constructor(options) {
         this.options = options;
+        (0, validation_js_1.assertBaseUrl)(options.baseUrl);
     }
     async get(path, query) {
         const retries = this.options.readRetries ?? DEFAULT_READ_RETRIES;
@@ -45,6 +47,8 @@ class HttpClient {
                 method,
                 headers,
                 body: body === undefined ? null : JSON.stringify(body),
+                // Provider APIs do not redirect; following one could hand the request to another host.
+                redirect: 'manual',
                 signal: AbortSignal.timeout(this.options.timeoutMs ?? exports.DEFAULT_TIMEOUT_MS),
             });
         }

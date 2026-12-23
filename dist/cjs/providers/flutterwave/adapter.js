@@ -15,7 +15,8 @@ exports.FLUTTERWAVE_SIGNATURE_HEADER = 'verif-hash';
 class FlutterwaveProvider {
     name = 'flutterwave';
     environment;
-    webhookSecretHash;
+    // A `#` field, unlike a `private` one, stays out of console.log and JSON.stringify.
+    #webhookSecretHash;
     http;
     constructor(config) {
         this.environment = (0, environment_js_1.detectEnvironment)('flutterwave', config.secretKey);
@@ -23,7 +24,7 @@ class FlutterwaveProvider {
         if (config.webhookSecretHash !== undefined && (typeof config.webhookSecretHash !== 'string' || config.webhookSecretHash.trim() === '')) {
             throw (0, errors_js_1.invalidInput)('webhookSecretHash must be the non-empty secret hash set under Settings > Webhooks');
         }
-        this.webhookSecretHash = config.webhookSecretHash?.trim() ?? null;
+        this.#webhookSecretHash = config.webhookSecretHash?.trim() ?? null;
         const secretKey = config.secretKey.trim();
         this.http = new http_js_1.HttpClient({
             provider: 'flutterwave',
@@ -72,12 +73,12 @@ class FlutterwaveProvider {
     }
     /** Flutterwave sends your secret hash back unchanged in `verif-hash`; there is no HMAC. */
     async parseWebhook(rawBody, headers) {
-        if (this.webhookSecretHash === null) {
+        if (this.#webhookSecretHash === null) {
             throw (0, errors_js_1.invalidInput)('Set webhookSecretHash to verify Flutterwave webhooks: choose a secret hash under ' +
                 'Settings > Webhooks and pass the same value here');
         }
         const signature = (0, headers_js_1.getHeader)(headers, exports.FLUTTERWAVE_SIGNATURE_HEADER);
-        if (signature === undefined || !(0, crypto_js_1.safeEqual)(signature, this.webhookSecretHash)) {
+        if (signature === undefined || !(0, crypto_js_1.safeEqual)(signature, this.#webhookSecretHash)) {
             throw new errors_js_1.VinPayError('invalid_signature', 'verif-hash is missing or does not match', {
                 provider: 'flutterwave',
             });

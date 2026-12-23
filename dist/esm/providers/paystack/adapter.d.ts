@@ -3,10 +3,9 @@ import type { VinPayEvent } from '../../events.js';
 import type { Bank, Checkout, CreateCheckoutInput, Environment, PaymentProvider, RawBody, ResolvedAccount, Transaction, WebhookHeaders } from '../../types.js';
 export declare const PAYSTACK_BASE_URL = "https://api.paystack.co";
 export declare class PaystackProvider implements PaymentProvider {
+    #private;
     readonly name: "paystack";
     readonly environment: Environment;
-    private readonly apiKey;
-    private readonly webhookSecrets;
     private readonly now;
     private readonly http;
     constructor(config: PaystackConfig);

@@ -5,6 +5,7 @@ exports.assertLookupReference = assertLookupReference;
 exports.assertCheckoutInput = assertCheckoutInput;
 exports.assertAccountLookup = assertAccountLookup;
 exports.assertRawBody = assertRawBody;
+exports.assertBaseUrl = assertBaseUrl;
 const errors_js_1 = require("./errors.js");
 const money_js_1 = require("./money.js");
 // Paystack, Flutterwave and Monnify all accept these characters in a merchant reference.
@@ -60,6 +61,22 @@ function assertRawBody(value) {
     throw (0, errors_js_1.invalidInput)('Pass the raw request body (string or Buffer), not parsed JSON: ' +
         'signatures are computed over the exact bytes the provider sent');
 }
+/** Your key travels on every request, so the API host must be encrypted too. */
+function assertBaseUrl(value) {
+    let url;
+    try {
+        url = new URL(value);
+    }
+    catch {
+        throw (0, errors_js_1.invalidInput)('baseUrl must be an absolute URL');
+    }
+    if (!isSecure(url)) {
+        throw (0, errors_js_1.invalidInput)('baseUrl must use https (http is allowed only for localhost)');
+    }
+}
+function isSecure(url) {
+    return url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname));
+}
 function assertCallbackUrl(value) {
     let url;
     try {
@@ -68,8 +85,7 @@ function assertCallbackUrl(value) {
     catch {
         throw (0, errors_js_1.invalidInput)('callbackUrl must be an absolute URL');
     }
-    const local = LOCAL_HOSTS.has(url.hostname);
-    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
+    if (!isSecure(url)) {
         throw (0, errors_js_1.invalidInput)('callbackUrl must use https (http is allowed only for localhost)');
     }
 }

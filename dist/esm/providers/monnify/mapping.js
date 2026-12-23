@@ -1,5 +1,7 @@
 import { VinPayError } from '../../errors.js';
 import { fromMajor, isCurrency } from '../../money.js';
+import { redactKey } from '../../redact.js';
+const CARD_TOKEN = 'cardToken';
 // PENDING and anything unlisted stay pending, never succeeded.
 // OVERPAID counts as paid: `amount` holds what was actually paid, so `verify` with an expected
 // amount still flags the difference. PARTIALLY_PAID is a failure: the order is not covered.
@@ -53,7 +55,7 @@ export function mapTransaction(data, raw) {
         customer: { email: data.customer?.email ?? null, name: data.customer?.name ?? null },
         metadata: readMetadata(data.metaData),
         failureReason: status === 'failed' ? (rawStatus ?? 'FAILED').toLowerCase() : null,
-        raw: redact(raw),
+        raw: redactKey(raw, CARD_TOKEN),
     };
 }
 export function mapEvent(body, bodyDigest) {
@@ -72,7 +74,7 @@ export function mapEvent(body, bodyDigest) {
         reference: typeof reference === 'string' && reference !== '' ? reference : null,
         provider: 'monnify',
         occurredAt: readMonnifyDate(data.paidOn ?? data.completedOn ?? data.createdOn),
-        raw: redact(body),
+        raw: redactKey(body, CARD_TOKEN),
     };
 }
 export function mapBanks(banks) {
@@ -127,17 +129,5 @@ function readMetadata(value) {
             result[key] = entry;
     }
     return result;
-}
-/** Removes the card token: with your keys it can charge the card again, and `raw` ends up in logs. */
-function redact(value) {
-    if (Array.isArray(value))
-        return value.map(redact);
-    if (typeof value !== 'object' || value === null)
-        return value;
-    const copy = {};
-    for (const [key, entry] of Object.entries(value)) {
-        copy[key] = key === 'cardToken' && entry !== null ? '[redacted]' : redact(entry);
-    }
-    return copy;
 }
 //# sourceMappingURL=mapping.js.map

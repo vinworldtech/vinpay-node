@@ -1,4 +1,5 @@
 import { VinPayError } from './errors.js';
+import { assertBaseUrl } from './validation.js';
 export const DEFAULT_TIMEOUT_MS = 12_000;
 const DEFAULT_READ_RETRIES = 2;
 const DEFAULT_RETRY_DELAY_MS = 250;
@@ -6,6 +7,7 @@ export class HttpClient {
     options;
     constructor(options) {
         this.options = options;
+        assertBaseUrl(options.baseUrl);
     }
     async get(path, query) {
         const retries = this.options.readRetries ?? DEFAULT_READ_RETRIES;
@@ -41,6 +43,8 @@ export class HttpClient {
                 method,
                 headers,
                 body: body === undefined ? null : JSON.stringify(body),
+                // Provider APIs do not redirect; following one could hand the request to another host.
+                redirect: 'manual',
                 signal: AbortSignal.timeout(this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
             });
         }

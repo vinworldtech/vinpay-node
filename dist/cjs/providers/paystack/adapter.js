@@ -16,20 +16,21 @@ const WEBHOOK_SECRET_PREFIX = 'whsec_';
 class PaystackProvider {
     name = 'paystack';
     environment;
-    apiKey;
-    webhookSecrets;
+    // `#` fields, unlike `private` ones, stay out of console.log and JSON.stringify.
+    #apiKey;
+    #webhookSecrets;
     now;
     http;
     constructor(config) {
         this.environment = (0, environment_js_1.detectEnvironment)('paystack', config.apiKey);
         (0, environment_js_1.assertEnvironment)('paystack', this.environment, config.expectEnvironment);
-        this.apiKey = config.apiKey.trim();
-        this.webhookSecrets = readWebhookSecrets(config.webhookSecret);
+        this.#apiKey = config.apiKey.trim();
+        this.#webhookSecrets = readWebhookSecrets(config.webhookSecret);
         this.now = config.now ?? (() => Math.floor(Date.now() / 1000));
         this.http = new http_js_1.HttpClient({
             provider: 'paystack',
             baseUrl: config.baseUrl ?? exports.PAYSTACK_BASE_URL,
-            authHeaders: () => ({ Authorization: `Bearer ${this.apiKey}` }),
+            authHeaders: () => ({ Authorization: `Bearer ${this.#apiKey}` }),
             ...(config.fetch === undefined ? {} : { fetch: config.fetch }),
             ...(config.timeoutMs === undefined ? {} : { timeoutMs: config.timeoutMs }),
         });
@@ -78,23 +79,23 @@ class PaystackProvider {
      * cannot verify webhooks.
      */
     verifyWebhook(rawBody, headers) {
-        if (this.webhookSecrets.length > 0) {
+        if (this.#webhookSecrets.length > 0) {
             const header = (0, headers_js_1.getHeader)(headers, signature_js_1.PAYSTACK_SIGNATURE_HEADER);
             if (header === undefined) {
                 throw signatureError('Paystack-Signature header is missing. If your events do not carry it yet, the signing ' +
                     'secret for this mode is not active on the dashboard');
             }
-            if ((0, signature_js_1.verifySignedWebhook)(rawBody, header, this.webhookSecrets, this.now()) === null) {
+            if ((0, signature_js_1.verifySignedWebhook)(rawBody, header, this.#webhookSecrets, this.now()) === null) {
                 throw signatureError('Paystack-Signature does not match, or is outside the 300-second window');
             }
             return;
         }
-        if (!this.apiKey.startsWith('sk_')) {
+        if (!this.#apiKey.startsWith('sk_')) {
             throw (0, errors_js_1.invalidInput)('Set webhookSecret (whsec_...) to verify Paystack webhooks: restricted keys cannot ' +
                 'check webhook signatures. Find it under Developers > API configuration');
         }
         const legacy = (0, headers_js_1.getHeader)(headers, signature_js_1.LEGACY_SIGNATURE_HEADER);
-        if (legacy === undefined || !(0, signature_js_1.verifyLegacyWebhook)(rawBody, legacy, this.apiKey)) {
+        if (legacy === undefined || !(0, signature_js_1.verifyLegacyWebhook)(rawBody, legacy, this.#apiKey)) {
             throw signatureError('x-paystack-signature does not match');
         }
     }

@@ -19,13 +19,14 @@ const TOKEN_MARGIN_MS = 60_000;
 class MonnifyProvider {
     name = 'monnify';
     environment;
-    secretKey;
+    // `#` fields, unlike `private` ones, stay out of console.log and JSON.stringify.
+    #secretKey;
     contractCode;
     allowUnsignedTestWebhooks;
     http;
     authHttp;
-    token = null;
-    pendingLogin = null;
+    #token = null;
+    #pendingLogin = null;
     constructor(config) {
         this.environment = (0, environment_js_1.detectEnvironment)('monnify', config.apiKey);
         (0, environment_js_1.assertEnvironment)('monnify', this.environment, config.expectEnvironment);
@@ -41,7 +42,7 @@ class MonnifyProvider {
         if (this.allowUnsignedTestWebhooks && this.environment === 'live') {
             throw (0, errors_js_1.invalidInput)('allowUnsignedTestWebhooks only works with a test key (MK_TEST_...)');
         }
-        this.secretKey = config.secretKey.trim();
+        this.#secretKey = config.secretKey.trim();
         this.contractCode = config.contractCode.trim();
         const apiKey = config.apiKey.trim();
         const shared = {
@@ -50,7 +51,7 @@ class MonnifyProvider {
             ...(config.fetch === undefined ? {} : { fetch: config.fetch }),
             ...(config.timeoutMs === undefined ? {} : { timeoutMs: config.timeoutMs }),
         };
-        const basic = Buffer.from(`${apiKey}:${this.secretKey}`, 'utf8').toString('base64');
+        const basic = Buffer.from(`${apiKey}:${this.#secretKey}`, 'utf8').toString('base64');
         this.authHttp = new http_js_1.HttpClient({ ...shared, authHeaders: () => ({ Authorization: `Basic ${basic}` }) });
         this.http = new http_js_1.HttpClient({
             ...shared,
@@ -105,7 +106,7 @@ class MonnifyProvider {
                     'allowUnsignedTestWebhooks and confirm each payment with transactions.verify'
                 : 'monnify-signature header is missing', { provider: 'monnify' });
         }
-        const expected = (0, crypto_js_1.hmacHex)('sha512', this.secretKey, rawBody);
+        const expected = (0, crypto_js_1.hmacHex)('sha512', this.#secretKey, rawBody);
         if (!(0, crypto_js_1.safeEqual)(expected, signature.trim().toLowerCase())) {
             throw new errors_js_1.VinPayError('invalid_signature', 'monnify-signature does not match', { provider: 'monnify' });
         }
@@ -126,26 +127,26 @@ class MonnifyProvider {
     }
     /** Repeats a call once with a new token when Monnify rejects a cached one (revoked or expired early). */
     async withFreshToken(call) {
-        const hadToken = this.token !== null;
+        const hadToken = this.#token !== null;
         try {
             return await call();
         }
         catch (error) {
             if (!hadToken || !(error instanceof errors_js_1.VinPayError) || error.status !== 401)
                 throw error;
-            this.token = null;
+            this.#token = null;
             return call();
         }
     }
     accessToken() {
-        if (this.token !== null && Date.now() < this.token.expiresAt) {
-            return Promise.resolve(this.token.value);
+        if (this.#token !== null && Date.now() < this.#token.expiresAt) {
+            return Promise.resolve(this.#token.value);
         }
         // Requests that arrive while a login is running share it instead of logging in again.
-        this.pendingLogin ??= this.login().finally(() => {
-            this.pendingLogin = null;
+        this.#pendingLogin ??= this.login().finally(() => {
+            this.#pendingLogin = null;
         });
-        return this.pendingLogin;
+        return this.#pendingLogin;
     }
     async login() {
         const response = await this.authHttp.post('/api/v1/auth/login', undefined);
@@ -154,7 +155,7 @@ class MonnifyProvider {
             throw new errors_js_1.VinPayError('auth_failed', 'Monnify login returned no access token', { provider: 'monnify' });
         }
         const lifetimeMs = Math.max(0, Number(body.expiresIn) * 1000 - TOKEN_MARGIN_MS);
-        this.token = { value: body.accessToken, expiresAt: Date.now() + lifetimeMs };
+        this.#token = { value: body.accessToken, expiresAt: Date.now() + lifetimeMs };
         return body.accessToken;
     }
 }

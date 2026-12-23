@@ -4,9 +4,9 @@ import type { Bank, Checkout, CreateCheckoutInput, Environment, PaymentProvider,
 export declare const FLUTTERWAVE_BASE_URL = "https://api.flutterwave.com";
 export declare const FLUTTERWAVE_SIGNATURE_HEADER = "verif-hash";
 export declare class FlutterwaveProvider implements PaymentProvider {
+    #private;
     readonly name: "flutterwave";
     readonly environment: Environment;
-    private readonly webhookSecretHash;
     private readonly http;
     constructor(config: FlutterwaveConfig);
     createCheckout(input: CreateCheckoutInput): Promise<Checkout>;

@@ -7,6 +7,8 @@ exports.mapBanks = mapBanks;
 exports.readMonnifyDate = readMonnifyDate;
 const errors_js_1 = require("../../errors.js");
 const money_js_1 = require("../../money.js");
+const redact_js_1 = require("../../redact.js");
+const CARD_TOKEN = 'cardToken';
 // PENDING and anything unlisted stay pending, never succeeded.
 // OVERPAID counts as paid: `amount` holds what was actually paid, so `verify` with an expected
 // amount still flags the difference. PARTIALLY_PAID is a failure: the order is not covered.
@@ -60,7 +62,7 @@ function mapTransaction(data, raw) {
         customer: { email: data.customer?.email ?? null, name: data.customer?.name ?? null },
         metadata: readMetadata(data.metaData),
         failureReason: status === 'failed' ? (rawStatus ?? 'FAILED').toLowerCase() : null,
-        raw: redact(raw),
+        raw: (0, redact_js_1.redactKey)(raw, CARD_TOKEN),
     };
 }
 function mapEvent(body, bodyDigest) {
@@ -79,7 +81,7 @@ function mapEvent(body, bodyDigest) {
         reference: typeof reference === 'string' && reference !== '' ? reference : null,
         provider: 'monnify',
         occurredAt: readMonnifyDate(data.paidOn ?? data.completedOn ?? data.createdOn),
-        raw: redact(body),
+        raw: (0, redact_js_1.redactKey)(body, CARD_TOKEN),
     };
 }
 function mapBanks(banks) {
@@ -134,17 +136,5 @@ function readMetadata(value) {
             result[key] = entry;
     }
     return result;
-}
-/** Removes the card token: with your keys it can charge the card again, and `raw` ends up in logs. */
-function redact(value) {
-    if (Array.isArray(value))
-        return value.map(redact);
-    if (typeof value !== 'object' || value === null)
-        return value;
-    const copy = {};
-    for (const [key, entry] of Object.entries(value)) {
-        copy[key] = key === 'cardToken' && entry !== null ? '[redacted]' : redact(entry);
-    }
-    return copy;
 }
 //# sourceMappingURL=mapping.js.map

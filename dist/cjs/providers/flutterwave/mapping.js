@@ -6,6 +6,9 @@ exports.mapEvent = mapEvent;
 exports.mapBanks = mapBanks;
 const errors_js_1 = require("../../errors.js");
 const money_js_1 = require("../../money.js");
+const redact_js_1 = require("../../redact.js");
+// `data.card.token`, which Flutterwave's tokenized charges accept.
+const CARD_TOKEN = 'token';
 // Unlisted statuses (pending, "success-pending-validation"...) are still in flight: pending.
 const STATUS_MAP = {
     successful: 'succeeded',
@@ -53,7 +56,7 @@ function mapTransaction(data, raw) {
         customer: { email: data.customer?.email ?? null, name: data.customer?.name ?? null },
         metadata: readMetadata(data.meta),
         failureReason: status === 'failed' ? (data.processor_response ?? 'failed') : null,
-        raw,
+        raw: (0, redact_js_1.redactKey)(raw, CARD_TOKEN),
     };
 }
 function mapEvent(body, bodyDigest) {
@@ -73,7 +76,7 @@ function mapEvent(body, bodyDigest) {
         reference: typeof reference === 'string' && reference !== '' ? reference : null,
         provider: 'flutterwave',
         occurredAt: readDate(data.created_at),
-        raw: body,
+        raw: (0, redact_js_1.redactKey)(body, CARD_TOKEN),
     };
 }
 function mapBanks(banks) {

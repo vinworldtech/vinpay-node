@@ -5,4 +5,6 @@ export declare function assertLookupReference(value: unknown, field?: string): a
 export declare function assertCheckoutInput(input: unknown): asserts input is CreateCheckoutInput;
 export declare function assertAccountLookup(accountNumber: unknown, bankCode: unknown): void;
 export declare function assertRawBody(value: unknown): asserts value is RawBody;
+/** Your key travels on every request, so the API host must be encrypted too. */
+export declare function assertBaseUrl(value: string): void;
 //# sourceMappingURL=validation.d.ts.map

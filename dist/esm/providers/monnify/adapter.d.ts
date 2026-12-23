@@ -4,15 +4,13 @@ import type { Bank, Checkout, CreateCheckoutInput, Environment, PaymentProvider,
 export declare const MONNIFY_BASE_URLS: Readonly<Record<Environment, string>>;
 export declare const MONNIFY_SIGNATURE_HEADER = "monnify-signature";
 export declare class MonnifyProvider implements PaymentProvider {
+    #private;
     readonly name: "monnify";
     readonly environment: Environment;
-    private readonly secretKey;
     private readonly contractCode;
     private readonly allowUnsignedTestWebhooks;
     private readonly http;
     private readonly authHttp;
-    private token;
-    private pendingLogin;
     constructor(config: MonnifyConfig);
     createCheckout(input: CreateCheckoutInput): Promise<Checkout>;
     verifyTransaction(reference: string): Promise<Transaction>;

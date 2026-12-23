@@ -1,5 +1,7 @@
 import { VinPayError } from '../../errors.js';
 import { fromMinor, isCurrency } from '../../money.js';
+import { redactKey } from '../../redact.js';
+const CARD_TOKEN = 'authorization_code';
 // Paystack also reports in-flight states (ongoing, pending, processing, queued, send_otp...).
 // Anything not listed here is still in flight, so it maps to pending, never to succeeded.
 const STATUS_MAP = {
@@ -37,7 +39,7 @@ export function mapTransaction(data, raw) {
         customer: { email: data.customer?.email ?? null, name: name === '' ? null : name },
         metadata: readMetadata(data.metadata),
         failureReason: status === 'failed' ? (data.gateway_response ?? 'failed') : null,
-        raw: redact(raw),
+        raw: redactKey(raw, CARD_TOKEN),
     };
 }
 /**
@@ -62,7 +64,7 @@ export function mapEvent(body, bodyDigest) {
         reference: typeof data.reference === 'string' ? data.reference : null,
         provider: 'paystack',
         occurredAt: readDate(data.paid_at ?? data.paidAt ?? data.updated_at ?? data.created_at),
-        raw: redact(body),
+        raw: redactKey(body, CARD_TOKEN),
     };
 }
 export function mapBanks(banks) {
@@ -104,20 +106,5 @@ function readMetadata(value) {
             result[key] = entry;
     }
     return result;
-}
-/**
- * Removes `authorization_code`: together with the secret key it can charge the card again,
- * and `raw` tends to end up in logs.
- */
-function redact(value) {
-    if (Array.isArray(value))
-        return value.map(redact);
-    if (typeof value !== 'object' || value === null)
-        return value;
-    const copy = {};
-    for (const [key, entry] of Object.entries(value)) {
-        copy[key] = key === 'authorization_code' ? '[redacted]' : redact(entry);
-    }
-    return copy;
 }
 //# sourceMappingURL=mapping.js.map
