@@ -142,7 +142,7 @@ Paystack's restricted keys (`rk_`) cannot verify webhooks, so set `webhookSecret
 `transactions.verify` before giving value (step 3 above). VinPay refuses that setting with a live
 key, and a signature that is present is always checked.
 
-In `raw`, Paystack's reusable card `authorization_code` and Monnify's `cardToken` are replaced by
+In `raw`, Paystack's reusable card `authorization_code`, Monnify's `cardToken` and Flutterwave's card `token` are replaced by
 `[redacted]`, because with your keys they can charge the card again and `raw` often ends up in logs. Use
 `pay.provider()` if you need card tokens for recurring charges.
 

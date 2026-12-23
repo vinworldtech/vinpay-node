@@ -45,13 +45,14 @@ interface CachedToken {
 export class MonnifyProvider implements PaymentProvider {
   readonly name = 'monnify' as const;
   readonly environment: Environment;
-  private readonly secretKey: string;
+  // `#` fields, unlike `private` ones, stay out of console.log and JSON.stringify.
+  readonly #secretKey: string;
   private readonly contractCode: string;
   private readonly allowUnsignedTestWebhooks: boolean;
   private readonly http: HttpClient;
   private readonly authHttp: HttpClient;
-  private token: CachedToken | null = null;
-  private pendingLogin: Promise<string> | null = null;
+  #token: CachedToken | null = null;
+  #pendingLogin: Promise<string> | null = null;
 
   constructor(config: MonnifyConfig) {
     this.environment = detectEnvironment('monnify', config.apiKey);
@@ -68,7 +69,7 @@ export class MonnifyProvider implements PaymentProvider {
     if (this.allowUnsignedTestWebhooks && this.environment === 'live') {
       throw invalidInput('allowUnsignedTestWebhooks only works with a test key (MK_TEST_...)');
     }
-    this.secretKey = config.secretKey.trim();
+    this.#secretKey = config.secretKey.trim();
     this.contractCode = config.contractCode.trim();
 
     const apiKey = config.apiKey.trim();
@@ -78,7 +79,7 @@ export class MonnifyProvider implements PaymentProvider {
       ...(config.fetch === undefined ? {} : { fetch: config.fetch }),
       ...(config.timeoutMs === undefined ? {} : { timeoutMs: config.timeoutMs }),
     };
-    const basic = Buffer.from(`${apiKey}:${this.secretKey}`, 'utf8').toString('base64');
+    const basic = Buffer.from(`${apiKey}:${this.#secretKey}`, 'utf8').toString('base64');
     this.authHttp = new HttpClient({ ...shared, authHeaders: () => ({ Authorization: `Basic ${basic}` }) });
     this.http = new HttpClient({
       ...shared,
@@ -148,7 +149,7 @@ export class MonnifyProvider implements PaymentProvider {
         { provider: 'monnify' },
       );
     }
-    const expected = hmacHex('sha512', this.secretKey, rawBody);
+    const expected = hmacHex('sha512', this.#secretKey, rawBody);
     if (!safeEqual(expected, signature.trim().toLowerCase())) {
       throw new VinPayError('invalid_signature', 'monnify-signature does not match', { provider: 'monnify' });
     }
@@ -176,25 +177,25 @@ export class MonnifyProvider implements PaymentProvider {
 
   /** Repeats a call once with a new token when Monnify rejects a cached one (revoked or expired early). */
   private async withFreshToken<T>(call: () => Promise<T>): Promise<T> {
-    const hadToken = this.token !== null;
+    const hadToken = this.#token !== null;
     try {
       return await call();
     } catch (error) {
       if (!hadToken || !(error instanceof VinPayError) || error.status !== 401) throw error;
-      this.token = null;
+      this.#token = null;
       return call();
     }
   }
 
   private accessToken(): Promise<string> {
-    if (this.token !== null && Date.now() < this.token.expiresAt) {
-      return Promise.resolve(this.token.value);
+    if (this.#token !== null && Date.now() < this.#token.expiresAt) {
+      return Promise.resolve(this.#token.value);
     }
     // Requests that arrive while a login is running share it instead of logging in again.
-    this.pendingLogin ??= this.login().finally(() => {
-      this.pendingLogin = null;
+    this.#pendingLogin ??= this.login().finally(() => {
+      this.#pendingLogin = null;
     });
-    return this.pendingLogin;
+    return this.#pendingLogin;
   }
 
   private async login(): Promise<string> {
@@ -204,7 +205,7 @@ export class MonnifyProvider implements PaymentProvider {
       throw new VinPayError('auth_failed', 'Monnify login returned no access token', { provider: 'monnify' });
     }
     const lifetimeMs = Math.max(0, Number(body.expiresIn) * 1000 - TOKEN_MARGIN_MS);
-    this.token = { value: body.accessToken, expiresAt: Date.now() + lifetimeMs };
+    this.#token = { value: body.accessToken, expiresAt: Date.now() + lifetimeMs };
     return body.accessToken;
   }
 }

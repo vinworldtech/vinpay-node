@@ -1,0 +1,13 @@
+/**
+ * A copy with every `secretKey` value hidden. With your keys a card token can charge the card
+ * again, and `raw` tends to end up in logs.
+ */
+export function redactKey(value: unknown, secretKey: string): unknown {
+  if (Array.isArray(value)) return value.map((entry) => redactKey(entry, secretKey));
+  if (typeof value !== 'object' || value === null) return value;
+  const copy: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    copy[key] = key === secretKey && entry !== null ? '[redacted]' : redactKey(entry, secretKey);
+  }
+  return copy;
+}

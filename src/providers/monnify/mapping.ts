@@ -1,8 +1,11 @@
 import { VinPayError } from '../../errors.js';
 import type { VinPayEvent, VinPayEventType } from '../../events.js';
 import { fromMajor, isCurrency, type Currency, type Money } from '../../money.js';
+import { redactKey } from '../../redact.js';
 import type { Bank, Metadata, Transaction, TransactionStatus } from '../../types.js';
 import type { MonnifyAmount, MonnifyBank, MonnifyTransaction, MonnifyWebhook } from './types.js';
+
+const CARD_TOKEN = 'cardToken';
 
 // PENDING and anything unlisted stay pending, never succeeded.
 // OVERPAID counts as paid: `amount` holds what was actually paid, so `verify` with an expected
@@ -64,7 +67,7 @@ export function mapTransaction(data: MonnifyTransaction, raw: unknown): Transact
     customer: { email: data.customer?.email ?? null, name: data.customer?.name ?? null },
     metadata: readMetadata(data.metaData),
     failureReason: status === 'failed' ? (rawStatus ?? 'FAILED').toLowerCase() : null,
-    raw: redact(raw),
+    raw: redactKey(raw, CARD_TOKEN),
   };
 }
 
@@ -84,7 +87,7 @@ export function mapEvent(body: MonnifyWebhook, bodyDigest: string): VinPayEvent 
     reference: typeof reference === 'string' && reference !== '' ? reference : null,
     provider: 'monnify',
     occurredAt: readMonnifyDate(data.paidOn ?? data.completedOn ?? data.createdOn),
-    raw: redact(body),
+    raw: redactKey(body, CARD_TOKEN),
   };
 }
 
@@ -137,15 +140,4 @@ function readMetadata(value: unknown): Metadata {
     else if (typeof entry === 'number' && Number.isFinite(entry)) result[key] = entry;
   }
   return result;
-}
-
-/** Removes the card token: with your keys it can charge the card again, and `raw` ends up in logs. */
-function redact(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(redact);
-  if (typeof value !== 'object' || value === null) return value;
-  const copy: Record<string, unknown> = {};
-  for (const [key, entry] of Object.entries(value)) {
-    copy[key] = key === 'cardToken' && entry !== null ? '[redacted]' : redact(entry);
-  }
-  return copy;
 }

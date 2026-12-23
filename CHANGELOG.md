@@ -6,6 +6,15 @@ All notable changes to `@vinworld/vinpay` are recorded here. Versions follow sem
 
 Monnify and Flutterwave adapters. All three providers are now supported.
 
+### Security
+
+- Flutterwave's reusable card `token` is now `[redacted]` in `raw`, as Paystack's and Monnify's
+  card tokens already were.
+- Keys, webhook secrets and Monnify's access token no longer show when a client is logged or
+  turned into JSON.
+- `baseUrl` must use https, except for localhost, so a key is never sent unencrypted.
+- Redirects from a provider are refused instead of followed.
+
 ### Flutterwave
 
 - `VinPay.create({ provider: 'flutterwave', secretKey, webhookSecretHash })`. `FLWSECK_TEST-` or
